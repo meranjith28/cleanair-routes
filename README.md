@@ -3,6 +3,8 @@
 ### ▶ Live demo: https://meranjith28.github.io/cleanair-routes/
 ### ▶ Demo video: https://youtu.be/gsfDoFJA_Lc
 
+Live version: pulls the latest 72 hours of PM2.5 for Chennai's stations in real time, forecasts the next 48 hours from that record, and plans routes on it (data: Open-Meteo / CAMS).
+
 Forecasts PM2.5 at Chennai's monitoring stations for the next 24 hours and plans walking or cycling routes that
 minimise the pollution you breathe in, with advice for asthma patients, elders and children (English and Tamil),
 plus a dashboard with ready-to-send alerts for health officials.

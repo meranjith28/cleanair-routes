@@ -2,181 +2,360 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CleanAir Routes · Chennai</title>
-<meta name="description" content="Chennai PM2.5 forecast and lowest-exposure routing for asthma patients, elders and children. Built on IBM LinuxONE for the IBM Z Datathon 2026.">
+<title>CleanAir Routes Live · Chennai</title>
+<meta name="description" content="Live Chennai PM2.5: the last 72 hours at every station, a 48-hour forecast built from that record, and the cleanest walking or cycling route right now.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="leaflet.css">
 <script src="leaflet.js"></script>
 <script src="chart.umd.js"></script>
-<script src="meta.js"></script><script src="forecast.js"></script><script src="metrics.js"></script>
-<script src="genai.js"></script><script src="graph.js"></script><script src="engine.js"></script>
+<script src="meta.js"></script><script src="metrics.js"></script><script src="forecast.js"></script>
+<script src="graph.js"></script><script src="live.js"></script>
 <style>
-:root{--bg:#f6f7f4;--panel:#fff;--ink:#1d2421;--muted:#5d6762;--line:#dfe3df;--accent:#0f6e5c;--fast:#6b7280;--clean:#0f6e5c;--bal:#2563eb}
-*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-.app{display:grid;grid-template-columns:380px 1fr;height:100vh}
-aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:18px}
-h1{font-size:19px;margin:0}.sub{color:var(--muted);font-size:12px;margin:2px 0 14px}
-label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
-select,button{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit}
-button.primary{background:var(--accent);color:#fff;border:0;font-weight:600;cursor:pointer;margin-top:12px}
-.row{display:flex;gap:8px}.row>*{flex:1}
-.clock{display:flex;justify-content:space-between;align-items:center;background:#eef3f0;border-radius:8px;padding:8px 10px;font-size:13px}
-.clock button{width:auto;padding:4px 10px}
-.card{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px}
-.adv{border-left:6px solid #ccc}.big{font-size:22px;font-weight:700}
-table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;text-align:right;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
-.hint{font-size:12px;color:var(--muted)}#map{height:100vh}
-.demo{background:#10241f;color:#e9f3ef;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12px}.demo a{color:#5fd3b0;font-weight:600}.demo button{margin-top:8px;background:#5fd3b0;color:#10241f;border:0;font-weight:700;cursor:pointer}
-.tag{font-size:11px;padding:2px 6px;border-radius:99px;background:#eef3f0;color:var(--accent);font-weight:600}
-@media(max-width:800px){.app{grid-template-columns:1fr;height:auto}#map{height:60vh}}
+:root{
+  --bg:#0c1512;--panel:#111d19;--panel2:#16251f;--line:#24372f;--ink:#e8f1ec;--muted:#8fa39a;--dim:#5f736a;
+  --accent:#3ee0a8;--accent-ink:#06261b;--fast:#9aa6b2;--bal:#6ea8ff;--clean:#3ee0a8;--warn:#ffb648;
+  --r:14px;--shadow:0 10px 40px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:14px/1.5 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Tamil",sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+#map{position:fixed;inset:0;z-index:0;background:#dfe6e2}
+.leaflet-control-attribution{font-size:10px}
+.leaflet-control-zoom{border:0!important;box-shadow:var(--shadow)!important}
+
+/* ---------- panel */
+.panel{position:fixed;z-index:500;top:14px;left:14px;bottom:14px;width:410px;display:flex;flex-direction:column;
+  background:rgba(14,24,20,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.scroll{overflow-y:auto;padding:0 16px 18px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+header.top{display:flex;align-items:center;gap:10px;padding:14px 16px 12px;border-bottom:1px solid var(--line)}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(140deg,#3ee0a8,#1b8f6b);display:grid;place-items:center;flex:none}
+.logo svg{width:20px;height:20px}
+.brand b{display:block;font-size:15px;letter-spacing:-.01em}.brand span{font-size:11.5px;color:var(--muted)}
+.status{margin-left:auto;display:flex;align-items:center;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.pill.live i{background:var(--accent);box-shadow:0 0 0 0 rgba(62,224,168,.6);animation:pulse 2s infinite}
+.pill.live{color:var(--accent)}.pill.warn{color:var(--warn)}.pill.warn i{background:var(--warn)}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(62,224,168,0)}100%{box-shadow:0 0 0 0 rgba(62,224,168,0)}}
+.iconbtn{width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0}
+.iconbtn:hover{border-color:var(--accent)}.iconbtn svg{width:15px;height:15px}
+.spin svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+
+section{margin-top:16px}
+.h{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 8px}
+.h h2{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0;font-weight:700}
+.h small{font-size:11.5px;color:var(--dim)}
+
+/* ---------- hero */
+.hero{border-radius:var(--r);padding:14px;background:var(--panel2);border:1px solid var(--line);position:relative;overflow:hidden}
+.hero:before{content:"";position:absolute;inset:0;background:radial-gradient(120% 90% at 100% 0%,var(--cat,#333) 0%,transparent 55%);opacity:.28;pointer-events:none}
+.hero .row{display:flex;align-items:flex-end;gap:14px;position:relative}
+.aqi{font-size:52px;line-height:.9;font-weight:800;letter-spacing:-.03em;color:var(--cat)}
+.cat{font-weight:700;font-size:15px;color:var(--cat)}
+.hero .meta{font-size:12px;color:var(--muted)}
+.trend{margin-left:auto;text-align:right;font-size:12px;color:var(--muted)}
+.trend b{display:block;font-size:15px;color:var(--ink)}
+.hero canvas{margin-top:10px;position:relative}
+.legend{display:flex;gap:12px;font-size:11px;color:var(--muted);margin-top:6px;position:relative;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:5px}.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+
+/* ---------- controls */
+.seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);font:600 12.5px inherit;font-family:inherit;padding:7px 6px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:500 12.5px inherit;font-family:inherit;padding:6px 10px;border-radius:99px;cursor:pointer}
+.chip.on{border-color:var(--accent);background:rgba(62,224,168,.12);color:var(--accent);font-weight:600}
+.lbl{font-size:12px;color:var(--muted);margin:12px 0 6px;display:flex;justify-content:space-between}
+.lbl b{color:var(--ink);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.pts{display:grid;gap:6px;position:relative}
+.pt{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:9px 11px;font-size:13px;cursor:pointer}
+.pt.active{border-color:var(--accent)}
+.pt .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.pt .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pt .t em{font-style:normal;color:var(--dim)}
+.pt button{border:0;background:transparent;color:var(--muted);cursor:pointer;font:inherit;font-size:12px;padding:0 2px}
+.pt button:hover{color:var(--accent)}
+.swap{position:absolute;right:-8px;top:50%;transform:translateY(-50%);width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer;display:grid;place-items:center;padding:0}
+.btnrow{display:flex;gap:8px;margin-top:10px}
+.btn{flex:1;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:600 13px inherit;font-family:inherit;padding:10px;border-radius:11px;cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* ---------- results */
+.advice{border-radius:var(--r);padding:12px 14px;background:var(--panel2);border:1px solid var(--line);border-left:5px solid var(--cat)}
+.advice .t{font-weight:700;color:var(--cat);font-size:15px}
+.advice p{margin:4px 0 0;font-size:13px}
+.routes{display:grid;gap:8px;margin-top:10px}
+.rc{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;padding:11px 12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);cursor:pointer;transition:border-color .15s}
+.rc.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.rc .sw{width:4px;height:34px;border-radius:2px;background:var(--c);grid-row:span 2}
+.rc .n{font-weight:700;font-size:13.5px;text-transform:capitalize}
+.rc .s{font-size:12px;color:var(--muted)}
+.rc .d{grid-row:span 2;text-align:right}
+.rc .d b{font-size:17px;display:block}.rc .d span{font-size:11px;color:var(--muted)}
+.badge{font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:6px;background:rgba(62,224,168,.14);color:var(--accent);margin-left:6px;text-transform:none}
+.note{font-size:12.5px;color:var(--muted);margin:10px 0 0}.note b{color:var(--ink)}
+.card{border-radius:var(--r);padding:12px;background:var(--panel2);border:1px solid var(--line)}
+
+/* ---------- stations */
+.st{display:grid;grid-template-columns:10px 1fr auto 62px;gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px}
+.st:last-child{border-bottom:0}.st:hover{background:rgba(255,255,255,.02)}
+.st .c{width:10px;height:10px;border-radius:3px}
+.st .v{font-weight:700}.st .v small{font-weight:500;color:var(--muted)}
+.st canvas{width:62px!important;height:22px!important}
+
+.foot{font-size:11.5px;color:var(--dim);margin-top:18px;line-height:1.55}
+.foot a{color:var(--muted)}
+.empty{font-size:13px;color:var(--muted);padding:12px;border:1px dashed var(--line);border-radius:12px;text-align:center}
+
+/* ---------- map labels */
+.stmk{transform:translate(-50%,-50%);display:flex;align-items:center;gap:5px;background:#0e1814;color:#fff;border-radius:99px;padding:3px 8px 3px 3px;font:700 11.5px "Plus Jakarta Sans",system-ui;box-shadow:0 3px 10px rgba(0,0,0,.3);white-space:nowrap}
+.stmk i{width:16px;height:16px;border-radius:50%;border:2px solid #0e1814;outline:2px solid currentColor}
+.pinmk{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:translate(-50%,-100%) rotate(-45deg);border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.toast{position:fixed;z-index:600;left:50%;bottom:22px;transform:translateX(-50%);background:#0e1814;color:#fff;padding:9px 14px;border-radius:12px;font-size:13px;box-shadow:var(--shadow);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+
+@media(max-width:820px){
+  #map{position:relative;height:52vh}
+  .panel{position:relative;inset:auto;width:auto;margin:-18px 0 0;border-radius:20px 20px 0 0;max-height:none;bottom:auto;top:auto;left:auto}
+  body{overflow:auto}
+  .scroll{overflow:visible}
+}
 </style>
 </head>
 <body>
-<div class="app">
-<aside>
-  <h1>CleanAir Routes</h1>
-  <div class="sub">PM2.5 forecast + lowest-exposure routing · Chennai · built on IBM LinuxONE</div>
-  <div class="demo"><b>Public demo.</b> Replays real Chennai data from the held-out test period (<span id="rpm">winter</span>), which the model never trained on. Forecasts were computed <span id="where">on IBM LinuxONE</span>; routing runs live in your browser.
-    <div id="links" style="margin-top:4px"></div>
-    <button id="demoTrip">▶ Try the demo trip (asthma patient, Kilpauk → Nungambakkam)</button></div>
-  <a href="live.html" style="display:block;margin:-6px 0 8px;font-size:13px;color:var(--accent);font-weight:700">New: Live version (latest 72 h record → next 48 h) →</a>
-  <a href="officials.html" style="display:block;margin:-6px 0 12px;font-size:13px;color:var(--accent);font-weight:600">Health officials' dashboard →</a>
-  <div class="clock"><span>Now: <b id="now">–</b> <span class="tag" id="modetag">replay</span></span><span><button id="tick">+1 h ▶</button> <button id="reset" title="Back to the start of the replay">↺</button></span></div>
-  <div class="row">
-    <div><label>Who is travelling?</label><select id="profile"></select></div>
-    <div><label>Mode</label><select id="mode"><option value="walk">Walk</option><option value="cycle">Cycle</option></select></div>
-  </div>
-  <div class="row">
-    <div><label>Leave in</label><select id="hour"></select></div>
-    <div><label>Advice language</label><select id="lang"><option value="en">English</option><option value="ta">தமிழ்</option></select></div>
-  </div>
-  <p class="hint">Click the map to set <b>start</b>, click again for <b>destination</b>.</p>
-  <button class="primary" id="go" disabled>Find routes</button>
-  <div id="result"></div>
-  <div class="card"><b>Station forecast (next 24 h)</b><canvas id="fc" height="170"></canvas>
-    <select id="stsel" style="margin-top:6px"></select>
-    <p class="hint">Line = forecast median, band = p90 worst-likely, dots = what actually happened (replay).</p></div>
-  <div class="card" id="metrics"></div>
-</aside>
 <div id="map"></div>
+<div class="panel">
+  <header class="top">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#06261b" stroke-width="2.4" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h15a3 3 0 1 1-3 3"/><path d="M3 16h7"/></svg></div>
+    <div class="brand"><b>CleanAir Routes</b><span>Chennai · live PM2.5 + cleanest route</span></div>
+    <div class="status"><span class="pill" id="pill"><i></i><span id="pilltxt">Loading</span></span>
+      <button class="iconbtn" id="refresh" title="Fetch the latest record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg></button></div>
+  </header>
+  <div class="scroll">
+    <section>
+      <div class="h"><h2>Chennai right now</h2><small id="asof">–</small></div>
+      <div class="hero" id="hero">
+        <div class="row">
+          <div><div class="aqi mono" id="aqi">–</div></div>
+          <div><div class="cat" id="cat">–</div><div class="meta" id="pm">PM2.5 –</div></div>
+          <div class="trend" id="trend"></div>
+        </div>
+        <canvas id="city" height="120"></canvas>
+        <div class="legend"><span><i style="background:#e8f1ec"></i>last 72 h record</span><span><i style="background:var(--accent)"></i>forecast</span><span><i style="background:rgba(62,224,168,.3);height:8px"></i>worst likely (p90)</span></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="h"><h2>Plan a trip</h2><small><a href="#" id="demo" style="color:var(--accent);text-decoration:none">Try a sample trip →</a></small></div>
+      <div class="pts">
+        <div class="pt active" id="ptA"><span class="dot" style="background:#3ee0a8"></span><span class="t" id="tA"><em>Start — tap the map</em></span><button id="me" title="Use my location">◎ Me</button></div>
+        <div class="pt" id="ptB"><span class="dot" style="background:#ff6b6b"></span><span class="t" id="tB"><em>Destination — tap the map</em></span><button id="clr" title="Clear">Clear</button></div>
+        <button class="swap" id="swap" title="Swap">⇅</button>
+      </div>
+      <div class="lbl">Who is travelling?</div>
+      <div class="chips" id="profile"></div>
+      <div class="lbl">Mode</div>
+      <div class="seg" id="mode"><button data-v="walk" class="on">🚶 Walk</button><button data-v="cycle">🚲 Cycle</button></div>
+      <div class="lbl"><span>Leave</span><b id="leaveTxt">Now</b></div>
+      <input type="range" id="hour" min="0" max="24" value="0">
+      <div class="lbl">Advice language</div>
+      <div class="seg" id="lang"><button data-v="en" class="on">English</button><button data-v="ta">தமிழ்</button></div>
+      <div class="btnrow"><button class="btn primary" id="go" disabled>Find cleanest route</button></div>
+    </section>
+
+    <section id="result"></section>
+
+    <section>
+      <div class="h"><h2>Stations</h2><small>now · next 24 h</small></div>
+      <div class="card" style="padding:4px 8px" id="stations"></div>
+    </section>
+
+    <section id="mylog"></section>
+
+    <div class="foot" id="foot"></div>
+  </div>
 </div>
+<div class="toast" id="toast"></div>
+
 <script>
-const $=id=>document.getElementById(id);let META,FC,pts=[],layers=[],stLayer,chart,timelineChart;
-const map=L.map('map').setView([12.99,80.225],13);
-L.Icon.Default.imagePath='./';
-(location.protocol.startsWith('http')
-  // on the website: standard OpenStreetMap tiles (allowed for normal web pages)
-  ? L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'})
-  // opened as a local file (offline demo): Esri street map, which allows this
-  : L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri · Map data © OpenStreetMap contributors'})
-).addTo(map);
-const cat=v=>v<=30?'Good':v<=60?'Satisfactory':v<=90?'Moderate':v<=120?'Poor':v<=250?'Very Poor':'Severe';
-const col=v=>META.colors[cat(v)];
-async function j(u,o){return CA.api(u,o)}
-async function init(){
-  META=await j('/api/meta');
-  if(META.live){$('modetag').textContent='live';$('modetag').title=META.live_status;$('tick').textContent='Refresh ⟳'}
-  for(const[k,p]of Object.entries(META.profiles))$('profile').add(new Option(p.label,k));
-  for(let h=0;h<=24;h+=1)$('hour').add(new Option(h?`+${h} h`:'Now',h));
-  drawAreas();
-  const L2=META.links||{};$('links').innerHTML=[L2.video&&`<a href="${L2.video}" target="_blank" rel="noopener">▶ Demo video</a>`,L2.code&&`<a href="${L2.code}" target="_blank" rel="noopener">Source code</a>`].filter(Boolean).join(' · ');
-  try{if(CA_META.exported.machine!=='s390x')$('where').textContent='with the same code, originally built and run on IBM LinuxONE'}catch(e){}
-  try{$('rpm').textContent=new Date(CA_META.exported.replay_start.replace(' ','T')).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric'})+' onwards'}catch(e){}
-  await refresh();loadMetrics();CA.warm();
+const $=id=>document.getElementById(id);
+const M=CA_META, css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const cat=v=>CAL.aqiCategory(v)[0], col=v=>M.colors[cat(v)];
+const PROFILE_ICON={general:'🙂',asthma:'🫁',elderly:'🧓',child:'🧒',outdoor:'👷'};
+const st={profile:'general',mode:'walk',lang:'en',hour:0,pts:[],sel:'balanced',pick:0};
+let FC,R,cityChart,tlChart,stLayer,routeLayer,pinLayer;
+Chart.defaults.color='#8fa39a';Chart.defaults.font.family='"Plus Jakarta Sans",system-ui';Chart.defaults.borderColor='rgba(255,255,255,.06)';
+
+// ---------- map
+const map=L.map('map',{zoomControl:false}).setView([13.06,80.25],12);
+L.control.zoom({position:'topright'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
+  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Air data <a href="https://open-meteo.com/">Open-Meteo</a> (CAMS)'}).addTo(map);
+const [bs,bw,bn,be]=M.area.bbox;
+L.rectangle([[bs,bw],[bn,be]],{color:'#0f6e5c',weight:1.5,dashArray:'5,6',fillOpacity:.03,interactive:false}).addTo(map);
+function fitArea(){const pad=innerWidth>820?{paddingTopLeft:[440,20],paddingBottomRight:[20,20]}:{padding:[10,10]};map.fitBounds([[bs,bw],[bn,be]],pad)}
+fitArea();
+stLayer=L.layerGroup().addTo(map);routeLayer=L.layerGroup().addTo(map);pinLayer=L.layerGroup().addTo(map);
+
+function toast(t,ms=2600){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>e.classList.remove('on'),ms)}
+
+// ---------- controls
+for(const[k,p]of Object.entries(M.profiles)){const b=document.createElement('button');b.className='chip'+(k==st.profile?' on':'');b.dataset.v=k;b.textContent=`${PROFILE_ICON[k]||''} ${p.label}`;$('profile').append(b)}
+function bindSeg(id,key,chip){$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  [...$(id).children].forEach(x=>x.classList.toggle('on',x===b));st[key]=b.dataset.v;if(st.pts.length==2)go()}}
+bindSeg('profile','profile');bindSeg('mode','mode');bindSeg('lang','lang');
+$('hour').oninput=()=>{st.hour=+$('hour').value;leaveTxt()};$('hour').onchange=()=>st.pts.length==2&&go();
+function leaveTxt(){$('leaveTxt').textContent=st.hour?`${FC?FC.labels[st.hour]:'+'+st.hour+' h'}  (+${st.hour} h)`:'Now'}
+$('ptA').onclick=e=>{if(e.target.tagName!='BUTTON')setPick(0)};$('ptB').onclick=e=>{if(e.target.tagName!='BUTTON')setPick(1)};
+function setPick(i){st.pick=i;$('ptA').classList.toggle('active',i==0);$('ptB').classList.toggle('active',i==1)}
+$('clr').onclick=()=>{st.pts=[];R=null;setPick(0);drawPins();routeLayer.clearLayers();$('result').innerHTML='';$('go').disabled=true};
+$('swap').onclick=()=>{if(st.pts.length<2)return;st.pts.reverse();drawPins();go()};
+$('go').onclick=()=>go();
+$('me').onclick=()=>{if(!navigator.geolocation)return toast('Location is not available in this browser');
+  toast('Finding you…');navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];
+    if(!inside(ll))return toast('You seem to be outside the Chennai route area');st.pts[0]=ll;setPick(1);drawPins();map.panTo(ll);if(st.pts.length==2)go()},
+    ()=>toast('Could not get your location'),{enableHighAccuracy:true,timeout:10000})};
+$('demo').onclick=e=>{e.preventDefault();st.pts=[[13.082,80.242],[13.06,80.243]];setProfile('asthma');drawPins();go()};
+function setProfile(v){st.profile=v;[...$('profile').children].forEach(x=>x.classList.toggle('on',x.dataset.v==v))}
+const inside=p=>p[0]>=bs&&p[0]<=bn&&p[1]>=bw&&p[1]<=be;
+map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];if(!inside(ll))return toast('Pick a point inside the dashed Chennai box');
+  if(st.pts.length==2&&st.pick==0)st.pts=[];st.pts[st.pick]=ll;
+  if(st.pick==0)setPick(1);drawPins();if(st.pts[0]&&st.pts[1])go()});
+const pin=(ll,c)=>L.marker(ll,{icon:L.divIcon({className:'',iconSize:null,html:`<div class="pinmk" style="background:${c}"></div>`})});
+function drawPins(){pinLayer.clearLayers();const f=p=>`${p[0].toFixed(4)}, ${p[1].toFixed(4)}`;
+  $('tA').innerHTML=st.pts[0]?`Start · <span class="mono">${f(st.pts[0])}</span>`:'<em>Start — tap the map</em>';
+  $('tB').innerHTML=st.pts[1]?`Destination · <span class="mono">${f(st.pts[1])}</span>`:'<em>Destination — tap the map</em>';
+  if(st.pts[0])pin(st.pts[0],'#3ee0a8').addTo(pinLayer);if(st.pts[1])pin(st.pts[1],'#ff6b6b').addTo(pinLayer);
+  $('go').disabled=!(st.pts[0]&&st.pts[1])}
+
+// ---------- data
+async function load(force){
+  $('refresh').classList.add('spin');$('pilltxt').textContent='Updating';
+  FC=await CAL.load(force);$('refresh').classList.remove('spin');
+  const p=$('pill');p.className='pill '+(FC.source=='live'?'live':'warn');
+  $('pilltxt').textContent=FC.source=='live'?'Live':FC.source=='cached'?'Saved':'Offline demo';
+  p.title=FC.error?('Could not reach the air-quality service: '+FC.error):'Fetched '+new Date(FC.fetched).toLocaleTimeString();
+  if(FC.error)toast(FC.source=='cached'?'Offline — showing your last saved record':'Offline — showing the bundled Dec 2025 replay',4000);
+  $('asof').textContent=(FC.source=='replay'?'replay · ':'')+FC.labels[0]+' IST';
+  renderHero();renderStations();renderLog();leaveTxt();renderFoot();CAL.warm();
+  if(st.pts.length==2)go();
 }
-function inArea(lat,lon){
-  for(const a of Object.values(META.areas||{})){const[s,w,n,e]=a.bbox;if(lat>=s&&lat<=n&&lon>=w&&lon<=e)return a.label}
-  return null;
+$('refresh').onclick=()=>load(true);
+setInterval(()=>{const now=new Date(Date.now()+5.5*36e5).toISOString().slice(0,13);if(FC&&FC.source!='replay'&&FC.now.slice(0,13)!==now)load()},5*60e3);
+
+const avgOf=(k,h)=>{const v=Object.values(FC.stations).map(s=>s[k][h]).filter(x=>!isNaN(x));return v.reduce((a,b)=>a+b,0)/v.length};
+function renderHero(){
+  const now=avgOf('median',0),[c,a]=CAL.aqiCategory(now);
+  $('hero').style.setProperty('--cat',M.colors[c]);$('aqi').textContent=a;$('cat').textContent=st.lang=='ta'?(M.cat_ta[c]||c):c;
+  $('pm').innerHTML=`PM2.5 <b class="mono">${now.toFixed(0)}</b> µg/m³ · city avg · AQI (NAQI)`;
+  const hl=Object.values(FC.stations)[0].history.length;
+  let trend='';
+  if(hl>4){const past=Object.values(FC.stations).map(s=>s.history[hl-4]).reduce((x,y)=>x+y,0)/Object.keys(FC.stations).length,d=now-past;
+    trend=`<b>${d>2?'↑':d<-2?'↓':'→'} ${Math.abs(d).toFixed(0)}</b>vs 3 h ago`}
+  let peak=0,ph=0;for(let h=1;h<=24;h++){const v=avgOf('median',h);if(v>peak){peak=v;ph=h}}
+  let low=1e9,lh=0;for(let h=1;h<=24;h++){const v=avgOf('median',h);if(v<low){low=v;lh=h}}
+  $('trend').innerHTML=(trend?`<div>${trend}</div>`:'')+`<div style="margin-top:4px">cleanest air <b style="display:inline;font-size:13px;color:var(--accent)">${FC.labels[lh].slice(4)}</b></div>`;
+  const hist=Object.keys(FC.stations).length&&hl?[...Array(hl).keys()].map(i=>Object.values(FC.stations).reduce((s,v)=>s+v.history[i],0)/Object.keys(FC.stations).length):[];
+  const H=CAL.AHEAD_H,labels=[...(FC.histTimes||[]).slice(0,-1),...FC.times].map(t=>t.slice(5,16).replace('T',' '));
+  const pre=Math.max(0,hl-1),nul=n=>Array(n).fill(null);
+  const fc=[...Array(H+1).keys()].map(h=>avgOf('median',h)),p9=[...Array(H+1).keys()].map(h=>avgOf('p90',h));
+  const data={labels:hl?labels:FC.times.map(t=>t.slice(5,16).replace('T',' ')),datasets:[
+    {data:[...nul(pre),...p9],borderColor:'transparent',backgroundColor:'rgba(62,224,168,.16)',fill:'+1',pointRadius:0,tension:.35},
+    {data:[...nul(pre),...fc],borderColor:css('--accent'),borderWidth:2,pointRadius:0,tension:.35,borderDash:[5,4]},
+    {data:hist.length?[...hist,...nul(H)]:[],borderColor:'#e8f1ec',borderWidth:2,pointRadius:0,tension:.35}]};
+  if(cityChart)cityChart.destroy();
+  cityChart=new Chart($('city'),{type:'line',data,options:{animation:false,interaction:{intersect:false,mode:'index'},
+    plugins:{legend:{display:false},tooltip:{filter:i=>i.raw!=null&&i.datasetIndex>0,callbacks:{label:i=>(i.datasetIndex==2?'record ':'forecast ')+i.raw.toFixed(0)+' µg/m³'}},
+      nowline:{x:pre}},
+    scales:{x:{ticks:{maxTicksLimit:5,maxRotation:0,callback:function(v){const l=this.getLabelForValue(v);return l.slice(3,5)+'/'+l.slice(0,2)+' '+l.slice(6,8)+'h'}},grid:{display:false}},
+      y:{beginAtZero:true,ticks:{maxTicksLimit:4}}}},
+    plugins:[{id:'nowline',afterDatasetsDraw(c,_,o){const x=c.scales.x.getPixelForValue(o.x),{top,bottom}=c.chartArea,g=c.ctx;
+      g.save();g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([2,3]);g.beginPath();g.moveTo(x,top);g.lineTo(x,bottom);g.stroke();
+      g.fillStyle='#e8f1ec';g.font='600 10px Plus Jakarta Sans';g.fillText('now',x+4,top+10);g.restore()}}]});
 }
-function drawAreas(){
-  const boxes=[];
-  for(const a of Object.values(META.areas||{})){
-    const[s,w,n,e]=a.bbox,b=[[s,w],[n,e]];boxes.push(...b);
-    L.rectangle(b,{color:'#0f6e5c',weight:2,dashArray:'6,6',fill:true,fillOpacity:.04,interactive:false}).addTo(map);
-    L.marker([n,(w+e)/2],{interactive:false,icon:L.divIcon({className:'',iconSize:null,
-      html:`<div style="transform:translate(-50%,-110%);white-space:nowrap;background:#0f6e5c;color:#fff;font:600 12px system-ui;padding:3px 8px;border-radius:6px">Routes: ${a.label}</div>`})}).addTo(map);
+function renderStations(){
+  stLayer.clearLayers();const box=$('stations');box.innerHTML='';
+  const rows=Object.entries(FC.stations).sort((a,b)=>b[1].median[0]-a[1].median[0]);
+  for(const[n,v]of rows){
+    const now=v.median[0],c=col(now);
+    L.marker(v.coords,{icon:L.divIcon({className:'',iconSize:null,html:`<div class="stmk" style="color:${c}"><i style="background:${c}"></i>${Math.round(now)}</div>`})})
+      .bindTooltip(`<b>${n}</b><br>PM2.5 now ${now} µg/m³ (${cat(now)})<br>in 6 h: ${v.median[6]} · worst likely ${v.p90[6]}`,{direction:'top',offset:[0,-10]}).addTo(stLayer);
+    const peak=Math.max(...v.median.slice(1,25));
+    const d=document.createElement('div');d.className='st';
+    d.innerHTML=`<span class="c" style="background:${c}"></span><span>${n}</span><span class="v mono">${Math.round(now)} <small>→ ${Math.round(peak)} peak</small></span><canvas></canvas>`;
+    d.onclick=()=>{map.setView(v.coords,14);if(innerWidth<=820)scrollTo({top:0,behavior:'smooth'})};
+    box.append(d);
+    const s=[...v.history.slice(-24),...v.median.slice(1,25)];
+    new Chart(d.querySelector('canvas'),{type:'line',data:{labels:s.map((_,i)=>i),datasets:[{data:s,borderWidth:1.5,pointRadius:0,tension:.4,
+      segment:{borderColor:x=>x.p0DataIndex>=Math.min(24,v.history.length)-1?css('--accent'):'#8fa39a'}}]},
+      options:{animation:false,responsive:false,events:[],plugins:{legend:{display:false},tooltip:{enabled:false}},scales:{x:{display:false},y:{display:false}}}});
   }
-  if(boxes.length)map.fitBounds(L.latLngBounds(boxes).pad(.05));
 }
-async function refresh(){
-  FC=await j('/api/forecast');$('now').textContent=FC.now.replace('T',' ').slice(0,16);
-  if(stLayer)map.removeLayer(stLayer);stLayer=L.layerGroup().addTo(map);
-  const sel=$('stsel'),cur=sel.value;sel.innerHTML='';
-  for(const[s,v]of Object.entries(FC.stations)){
-    sel.add(new Option(s,s));if(!v.coords)continue;
-    L.circleMarker(v.coords,{radius:11,color:'#fff',weight:2,fillColor:col(v.median[0]),fillOpacity:.95})
-      .bindTooltip(`<b>${s}</b><br>PM2.5 now ${v.median[0]} µg/m³ (${v.now_cat})<br>+6 h: ${v.median[6]} · p90 ${v.p90[6]}`).addTo(stLayer);
-  }
-  if(cur)sel.value=cur;drawChart();
+function renderLog(){
+  const log=CAL.myLog();if(log.length<2){$('mylog').innerHTML='';return}
+  const days=new Set(log.map(l=>l.t.slice(0,10))).size;
+  $('mylog').innerHTML=`<div class="h"><h2>Your saved record</h2><small>${log.length} hours · ${days} day${days>1?'s':''}</small></div>
+    <div class="card"><canvas id="logc" height="70"></canvas><p class="note" style="margin-top:6px">Every time you open the app, this hour's city average is added to a record kept in your browser.</p></div>`;
+  new Chart($('logc'),{type:'bar',data:{labels:log.map(l=>l.t.replace('T',' ')),datasets:[{data:log.map(l=>l.pm),backgroundColor:log.map(l=>col(l.pm)),borderRadius:2}]},
+    options:{animation:false,plugins:{legend:{display:false}},scales:{x:{display:false},y:{beginAtZero:true,ticks:{maxTicksLimit:3}}}}});
 }
-function drawChart(){
-  const v=FC.stations[$('stsel').value];if(!v)return;const labels=[...Array(25).keys()].map(h=>'+'+h);
-  const data={labels,datasets:[
-    {label:'p90',data:v.p90,borderColor:'transparent',backgroundColor:'rgba(15,110,92,.15)',fill:'+1',pointRadius:0},
-    {label:'forecast',data:v.median,borderColor:'#0f6e5c',pointRadius:0,tension:.3},
-    {label:'observed',data:[v.median[0],...v.observed_next],borderColor:'transparent',backgroundColor:'#1d2421',pointRadius:2,showLine:false}]};
-  if(chart)chart.destroy();
-  chart=new Chart($('fc'),{type:'line',data,options:{plugins:{legend:{display:false}},scales:{y:{title:{display:true,text:'PM2.5 µg/m³'}}}}});
+function renderFoot(){
+  $('foot').innerHTML=`<b style="color:var(--muted)">How this works.</b> ${FC.source=='replay'
+    ?'The live air-quality service could not be reached, so this shows the original held-out replay from 20 Dec 2025.'
+    :`Hourly PM2.5 for the last 72 h at each station comes from Open-Meteo's air-quality API (Copernicus CAMS model, ~11 km grid; modelled, not sensor readings). The 48 h forecast blends each station's recent level and its own daily cycle with the CAMS forecast, using the horizon weights and worst-case calibration validated on IBM LinuxONE. Routing runs in your browser on 120,000+ OpenStreetMap junctions.`}
+    <br><a href="#" id="csv">Download forecast CSV</a>`;
+  $('csv').onclick=e=>{e.preventDefault();const b=new Blob([CAL.csv()],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`chennai-pm25-forecast-${FC.now.replace(/[:T]/g,'-')}.csv`;a.click()};
 }
-$('stsel').onchange=drawChart;
-$('tick').onclick=async()=>{await j('/api/tick',{method:'POST'});await refresh();if(pts.length==2)go()};
-$('reset').onclick=async()=>{await j('/api/reset');await refresh();if(pts.length==2)go()};
-$('demoTrip').onclick=async()=>{const d=CA.demoTrip;await j('/api/reset');await refresh();
-  $('profile').value=d.profile;$('mode').value=d.mode;$('hour').value=String(d.hour);
-  pts=[];clear();for(const[i,p]of[d.from,d.to].entries()){pts.push(p);layers.push(L.marker(p).addTo(map).bindTooltip(i?'Destination':'Start',{permanent:true}))}
-  $('go').disabled=false;go();if(innerWidth<=800)$('result').scrollIntoView({behavior:'smooth'})};
-map.on('click',e=>{
-  if(!inArea(e.latlng.lat,e.latlng.lng)){
-    $('result').innerHTML='<div class="card" style="border-color:#ef8a2b"><b>Outside the route areas</b><p class="hint">Routes work inside the dashed green boxes. Please click inside one of them.</p></div>';return}
-  if(pts.length==2){pts=[];clear()}pts.push([e.latlng.lat,e.latlng.lng]);
-  layers.push(L.marker(e.latlng).addTo(map).bindTooltip(pts.length==1?'Start':'Destination',{permanent:true}));$('go').disabled=pts.length<2;if(pts.length==2)go()});
-function clear(){layers.forEach(l=>map.removeLayer(l));layers=[]}
-$('go').onclick=go;['profile','mode','hour','lang'].forEach(id=>$(id).onchange=()=>pts.length==2&&go());
+
+// ---------- routing
+const RC={fastest:'--fast',balanced:'--bal',cleanest:'--clean'};
 async function go(){
-  $('result').innerHTML='<p class="hint">Computing…</p>';
-  const q=new URLSearchParams({from:pts[0].join(','),to:pts[1].join(','),mode:$('mode').value,profile:$('profile').value,hour:$('hour').value,lang:$('lang').value});
-  await new Promise(res=>requestAnimationFrame(()=>setTimeout(res,30)));
-  const r=await j('/api/route?'+q);
-  layers.slice(2).forEach(l=>map.removeLayer(l));layers=layers.slice(0,2);
-  if(r.error){$('result').innerHTML=`<div class="card" style="border-color:#ef8a2b"><b>Can't plan this trip</b><p class="hint">${r.error}</p></div>`;return}
-  const style={fastest:['--fast','6,8'],balanced:['--bal',null],cleanest:['--clean',null]};
-  for(const k of['cleanest','balanced','fastest']){const R=r.routes[k];  // widest first, so thinner lines stay visible on top
-    const c=getComputedStyle(document.documentElement).getPropertyValue(style[k][0]);
-    layers.push(L.polyline(R.coords,{color:c,weight:k=='cleanest'?8:k=='balanced'?5:4,opacity:k=='cleanest'?.6:.95,dashArray:style[k][1]}).addTo(map).bindTooltip(`${k}: ${R.minutes} min · ${R.dose_ug} µg inhaled`));}
-  map.fitBounds(L.latLngBounds(r.routes.fastest.coords).pad(.2));
-  const sw={fastest:'border-top:3px dashed var(--fast)',balanced:'border-top:4px solid var(--bal)',cleanest:'border-top:5px solid var(--clean)'};
-  const a=r.advisory,rows=['fastest','balanced','cleanest'].map(k=>{const R=r.routes[k];return`<tr><td><span style="display:inline-block;width:22px;vertical-align:middle;margin-right:6px;${sw[k]}"></span>${k}</td><td>${R.minutes}</td><td>${R.km}</td><td>${R.avg_pm25}</td><td>${R.dose_ug}</td></tr>`}).join('');
-  const same=Math.abs(r.routes.fastest.dose_ug-r.routes.cleanest.dose_ug)<0.01;
-  const bt=r.timeline[r.best_departure.hour];
-  const now=r.timeline[Number($('hour').value)]||r.timeline[0];
-  const cut=now.dose_ug?Math.round(100*(1-bt.dose_ug/now.dose_ug)):0;
-  const verdict=same?`<p class="hint"><b>Good news: the fastest route is already the cleanest one</b> — all three routes are the same path here.</p>`
-    :`<p class="hint">The cleanest route cuts inhaled PM2.5 by <b>${r.saving_pct}%</b> vs the fastest.</p>`;
-  const timing=r.best_departure.hour!=Number($('hour').value)&&cut>=5
-    ?`<p class="hint">Leaving at <b>${bt.time.slice(11,16)}</b> instead cuts the dose by a further <b>${cut}%</b>.</p>`:'';
-  $('result').innerHTML=`<div class="card adv" style="border-left-color:${a.color}">
-    <div class="big" style="color:${a.color}">AQI ${a.aqi} · ${a.category_label||a.category}</div>
-    <p>${a.text}</p><div id="aibox"></div><p class="hint">Basis: ${r.basis=='p90'?'worst-likely (p90) forecast for sensitive users':'median forecast'} · ${r.latency_ms} ms</p></div>
-    <div class="card"><table><tr><th>Route</th><th>min</th><th>km</th><th>PM2.5</th><th>µg</th></tr>${rows}</table>
-    ${verdict}${timing}</div>
-    <div class="card"><b>Best time to leave</b><canvas id="tl" height="130"></canvas></div>`;
-  if(timelineChart)timelineChart.destroy();
-  timelineChart=new Chart($('tl'),{type:'bar',data:{labels:r.timeline.map(t=>t.time.slice(11,16)),
-    datasets:[{data:r.timeline.map(t=>t.dose_ug),backgroundColor:r.timeline.map(t=>t.hour==r.best_departure.hour?'#0f6e5c':col(t.avg_pm25)+'99')}]},
-    options:{plugins:{legend:{display:false}},scales:{y:{title:{display:true,text:'µg inhaled'}}}}});
-  askAI(r.facts);
+  if(!(st.pts[0]&&st.pts[1])||!FC)return;
+  $('result').innerHTML='<div class="empty">Computing routes on 120,000 junctions…</div>';
+  await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,20)));
+  R=CAL.route({from:st.pts[0],to:st.pts[1],mode:st.mode,profile:st.profile,hour:st.hour,lang:st.lang});
+  if(R.error){$('result').innerHTML=`<div class="empty">${R.error}</div>`;return}
+  const same=Math.abs(R.routes.fastest.dose_ug-R.routes.cleanest.dose_ug)<.01;
+  if(same)st.sel='fastest';else if(!R.routes[st.sel])st.sel='balanced';
+  drawRoutes();renderResult();
+  const b=L.latLngBounds(R.routes.fastest.coords.concat(R.routes.cleanest.coords));
+  map.fitBounds(b,innerWidth>820?{paddingTopLeft:[450,40],paddingBottomRight:[40,40]}:{padding:[30,30]});
 }
-function askAI(facts){
-  const box=$('aibox');if(!box)return;const t=CA.recordedTravel();
-  if(!t){box.innerHTML=CA.hasGranite?'<p class="hint">✨ The full app explains each trip in plain words with IBM Granite (about 1 min on LinuxONE). Click <b>Try the demo trip</b> (English) to read a recorded one.</p>':'';return}
-  box.innerHTML='<button id="aibtn" style="width:auto;margin-top:6px">✨ Explain with IBM Granite</button>';
-  $('aibtn').onclick=()=>{box.innerHTML=`<div style="background:#f3f7f5;border-radius:8px;padding:8px 10px;margin-top:6px"><div class="hint" style="margin:0 0 3px">✨ Written by IBM Granite (${t.provider}) from the facts above · recorded</div>${t.text.replace(/</g,'&lt;')}</div>`};
+function drawRoutes(){
+  routeLayer.clearLayers();
+  for(const k of['fastest','balanced','cleanest']){if(k===st.sel)continue;const r=R.routes[k];
+    L.polyline(r.coords,{color:css(RC[k]),weight:5,opacity:.55,dashArray:k=='fastest'?'6,8':null}).on('click',()=>{st.sel=k;drawRoutes();renderResult()}).addTo(routeLayer)}
+  const r=R.routes[st.sel];
+  L.polyline(r.coords,{color:'#0e1814',weight:11,opacity:.85}).addTo(routeLayer);
+  for(let i=0;i<r.coords.length-1;i++)L.polyline([r.coords[i],r.coords[i+1]],{color:col(r.seg_pm25[i]??0),weight:6,opacity:1}).addTo(routeLayer);
 }
-async function loadMetrics(){const m=await j('/api/metrics');if(!m.horizons)return;
-  const rows=Object.entries(m.horizons).map(([h,v])=>`<tr><td>+${h} h</td><td>${v.persistence.MAE}</td><td>${(v.hybrid||v.hgb||v.snapml_boost).MAE}</td><td>${v['skill_vs_persistence_%']}%</td><td>${v.p90_coverage}</td></tr>`).join('');
-  $('metrics').innerHTML=`<b>Model validation</b><p class="hint" style="margin:2px 0 6px">Tested on ${m.test_label||'held-out data'} — a period the model never trained on</p><table><tr><th>Horizon</th><th>Persist. MAE</th><th>Model MAE</th><th>Skill</th><th>p90 cov.</th></tr>${rows}</table>
-  <p class="hint">Between-station estimate (leave-one-out) MAE ${m.loso.overall.IDW_MAE} using weighting power ${m.loso.best_power} (city average: ${m.loso.overall.citymean_MAE}) · trained on ${m.platform.machine}</p>`}
-init();
+function renderResult(){
+  const best=R.best,cur=R.timeline[st.hour],cut=cur.dose_ug?Math.round(100*(1-best.dose_ug/cur.dose_ug)):0,same=Math.abs(R.routes.fastest.dose_ug-R.routes.cleanest.dose_ug)<.01;
+  const fd=R.routes.fastest.dose_ug;
+  const cards=['cleanest','balanced','fastest'].map(k=>{const r=R.routes[k],save=fd?Math.round(100*(1-r.dose_ug/fd)):0;
+    const tag=k=='cleanest'&&!same?`<span class="badge">−${save}% dose</span>`:k=='balanced'&&!same&&save>0?`<span class="badge" style="background:rgba(110,168,255,.15);color:var(--bal)">−${save}%</span>`:'';
+    return`<div class="rc${k==st.sel?' on':''}" data-k="${k}" style="--c:${css(RC[k])}"><span class="sw"></span>
+      <span class="n">${k}${tag}</span><span class="d"><b class="mono">${r.minutes.toFixed(0)}<span> min</span></b><span class="mono">${r.km} km</span></span>
+      <span class="s"><span class="mono">${r.avg_pm25}</span> µg/m³ avg · <span class="mono">${r.dose_ug}</span> µg inhaled</span></div>`}).join('');
+  const basis=R.basis=='p90'?'Using the worst-likely forecast because this traveller is sensitive.':'Using the median forecast.';
+  $('result').innerHTML=`<div class="h"><h2>Your trip · ${st.hour?FC.labels[st.hour]:'leaving now'}</h2><small>${R.ms} ms</small></div>
+    <div class="advice" style="--cat:${R.color}"><div class="t">AQI ${R.aqi} · ${R.category_label} along the route</div><p>${R.advice}</p></div>
+    <div class="routes">${same?'':cards}${same?`<div class="rc on" style="--c:${css('--clean')}"><span class="sw"></span><span class="n">One route is best</span><span class="d"><b class="mono">${R.routes.fastest.minutes.toFixed(0)}<span> min</span></b><span class="mono">${R.routes.fastest.km} km</span></span><span class="s">The fastest route is already the cleanest · ${R.routes.fastest.dose_ug} µg</span></div>`:''}</div>
+    <p class="note">${best.hour!=st.hour&&cut>=5?`⏱ Leave at <b>${best.label}</b> instead to breathe <b>${cut}% less</b> PM2.5 on this route.`:'⏱ Now is about as good as it gets in the next 24 h for this route.'} ${basis}</p>
+    <div class="card" style="margin-top:10px"><div class="lbl" style="margin:0 0 4px"><span>Dose if you leave at…</span><span>µg inhaled</span></div><canvas id="tl" height="105"></canvas></div>`;
+  $('result').querySelectorAll('.rc[data-k]').forEach(e=>e.onclick=()=>{st.sel=e.dataset.k;drawRoutes();renderResult()});
+  if(tlChart)tlChart.destroy();
+  tlChart=new Chart($('tl'),{type:'bar',data:{labels:R.timeline.map(t=>t.label.slice(4)),datasets:[{data:R.timeline.map(t=>t.dose_ug),borderRadius:3,
+    backgroundColor:R.timeline.map(t=>t.hour==best.hour?css('--accent'):t.hour==st.hour?'#e8f1ec':col(t.avg_pm25)+'aa')}]},
+    options:{animation:false,onClick:(_,el)=>{if(el[0]){st.hour=el[0].index;$('hour').value=st.hour;leaveTxt();go()}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:i=>`${i.raw} µg · avg ${R.timeline[i.dataIndex].avg_pm25} µg/m³`}}},
+      scales:{x:{ticks:{maxTicksLimit:7,maxRotation:0},grid:{display:false}},y:{ticks:{maxTicksLimit:3}}}}});
+}
+load(false);
 </script>
 </body>
 </html>
