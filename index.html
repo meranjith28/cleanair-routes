@@ -175,6 +175,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     </section>
 
     <section id="mylog"></section>
+    <section id="valid"></section>
 
     <div class="foot" id="foot"></div>
   </div>
@@ -241,7 +242,7 @@ async function load(force){
   p.title=FC.error?('Could not reach the air-quality service: '+FC.error):'Fetched '+new Date(FC.fetched).toLocaleTimeString();
   if(FC.error)toast(FC.source=='cached'?'Offline — showing your last saved record':'Offline — showing the bundled Dec 2025 replay',4000);
   $('asof').textContent=(FC.source=='replay'?'replay · ':'')+FC.labels[0]+' IST';
-  renderHero();renderStations();renderLog();leaveTxt();renderFoot();CAL.warm();
+  renderHero();renderStations();renderLog();renderValidation();leaveTxt();renderFoot();CAL.warm();
   if(st.pts.length==2)go();
 }
 $('refresh').onclick=()=>load(true);
@@ -303,11 +304,18 @@ function renderLog(){
   new Chart($('logc'),{type:'bar',data:{labels:log.map(l=>l.t.replace('T',' ')),datasets:[{data:log.map(l=>l.pm),backgroundColor:log.map(l=>col(l.pm)),borderRadius:2}]},
     options:{animation:false,plugins:{legend:{display:false}},scales:{x:{display:false},y:{beginAtZero:true,ticks:{maxTicksLimit:3}}}}});
 }
+function renderValidation(){
+  const m=window.CA_METRICS;if(!m||!m.horizons){$('valid').innerHTML='';return}
+  const rows=Object.entries(m.horizons).map(([h,v])=>{const mod=(v.hybrid||v.hgb);return`<tr><td>+${h} h</td><td class="mono">${v.persistence.MAE}</td><td class="mono">${mod.MAE}</td><td class="mono" style="color:var(--accent)">${v['skill_vs_persistence_%']}%</td><td class="mono">${v.p90_coverage}</td></tr>`}).join('');
+  $('valid').innerHTML=`<div class="h"><h2>Model validation</h2><small>held-out winter</small></div>
+   <div class="card"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="color:var(--muted);text-align:right"><th style="text-align:left;font-weight:600">Horizon</th><th>No-change MAE</th><th>Model MAE</th><th>Better by</th><th>p90 cov.</th></tr>${rows}</table>
+   <p class="note" style="margin-top:8px">${m.test_label||'1 Dec 2025 – 28 Feb 2026'} — a period the model never trained on (gradient-boosting models trained on IBM LinuxONE). The live page applies the same horizon blend weights and p90 calibration to the latest record. <a href="replay.html" style="color:var(--accent)">See the full replay →</a></p></div>`;
+}
 function renderFoot(){
   $('foot').innerHTML=`<b style="color:var(--muted)">How this works.</b> ${FC.source=='replay'
     ?'The live air-quality service could not be reached, so this shows the original held-out replay from 20 Dec 2025.'
-    :`Hourly PM2.5 for the last 72 h at each station comes from Open-Meteo's air-quality API (Copernicus CAMS model, ~11 km grid; modelled, not sensor readings). The 48 h forecast blends each station's recent level and its own daily cycle with the CAMS forecast, using the horizon weights and worst-case calibration validated on IBM LinuxONE. Routing runs in your browser on 120,000+ OpenStreetMap junctions.`}
-    <br><a href="#" id="csv">Download forecast CSV</a>`;
+    :`Hourly PM2.5 for the last 72 h at each station comes from Open-Meteo's air-quality API (Copernicus CAMS model, ~40 km grid; modelled, not sensor readings). The 48 h forecast blends each station's recent level and its own daily cycle with the CAMS forecast, using the horizon weights and worst-case calibration validated on IBM LinuxONE. Routing runs in your browser on 120,000+ OpenStreetMap junctions.`}
+    <br><a href="index.html">Original replay demo</a> · <a href="officials.html">Officials' dashboard</a> · <a href="#" id="csv">Download forecast CSV</a>`;
   $('csv').onclick=e=>{e.preventDefault();const b=new Blob([CAL.csv()],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`chennai-pm25-forecast-${FC.now.replace(/[:T]/g,'-')}.csv`;a.click()};
 }
 

@@ -1,24 +1,35 @@
-# CleanAir Routes — Chennai PM2.5 forecast + cleanest-route guidance
+# CleanAir Routes — live Chennai PM2.5 forecast + cleanest-route guidance
 
-### ▶ Live demo: https://meranjith28.github.io/cleanair-routes/
+### ▶ Live app (real time): https://meranjith28.github.io/cleanair-routes/
 ### ▶ Demo video: https://youtu.be/gsfDoFJA_Lc
 
-Live version: pulls the latest 72 hours of PM2.5 for Chennai's stations in real time, forecasts the next 48 hours from that record, and plans routes on it (data: Open-Meteo / CAMS).
+CleanAir Routes shows how polluted Chennai's air is **right now**, forecasts the next 48 hours, and plans walking or
+cycling routes that minimise the PM2.5 you breathe in — with advice for asthma patients, elders and children
+(English and Tamil).
 
-Forecasts PM2.5 at Chennai's monitoring stations for the next 24 hours and plans walking or cycling routes that
-minimise the pollution you breathe in, with advice for asthma patients, elders and children (English and Tamil),
-plus a dashboard with ready-to-send alerts for health officials.
+## What's new: real-time version
+The first version replayed a fixed test period (20 Dec 2025). The app now runs on **live data**:
 
-**Try it:** open the live demo and click **"Try the demo trip"**, or click any two points inside the green box.
-Use **+1 h ▶** to step through the replay and **Health officials' dashboard →** for the 24-hour outlook and alerts.
+1. **Record.** On every visit it fetches the **last 72 hours** of hourly PM2.5 for the 9 Chennai stations
+   (Open-Meteo Air Quality API, Copernicus CAMS — free, no key). A fresh fetch happens every new hour.
+2. **Forecast.** From that record it builds a **48-hour forecast** per station: the latest level, shaped by that
+   station's own daily cycle, blended with the CAMS model forecast using the **horizon weights and p90 calibration
+   validated on IBM LinuxONE** (`metrics.js`). A worst-likely (p90) band is used for sensitive travellers.
+3. **Routing.** Pollution is estimated on every road (inverse-distance weighting between stations, road-class uplift),
+   then Dijkstra finds the **fastest, balanced and cleanest** routes by inhaled dose, plus the **best time to leave**
+   in the next 24 h. It runs fully in the browser on 120,000+ OpenStreetMap junctions.
+4. **Your own record.** Each visit stores that hour's city average in your browser, building a personal history.
+5. **Fallbacks.** If the data service is unreachable it shows the last saved record, then the Dec 2025 replay,
+   and labels the page clearly ("Saved" / "Offline demo").
 
-## How it works
-- **Data:** hourly PM2.5 from 7 CPCB/TNPCB stations and the US Consulate monitor (OpenAQ), Open-Meteo weather, OpenStreetMap roads (120,000+ junctions)
-- **Forecast:** one gradient-boosting model per horizon (1–24 h), blended with persistence, plus a calibrated worst-case (p90) forecast for sensitive users
-- **Routing:** pollution estimated on every road between stations, then the fastest, cleanest and balanced routes by inhaled dose, plus the best time to leave
-- **AI:** IBM Granite 3.3 2B writes plain-language advice and an officials' bulletin from the computed facts only
+## Pages
+| Page | What it is |
+|---|---|
+| `index.html` | **Live app** (real-time map, forecast, routing) |
+| `replay.html` | Original Dec 2025 validation replay (held-out winter, step through hour by hour) |
+| `officials.html` | Health officials' dashboard: 24 h outlook, alerts, bulletin (replay data) |
 
-## Results (held-out winter, 1 Dec 2025 – 28 Feb 2026)
+## Validation (held-out winter, 1 Dec 2025 – 28 Feb 2026)
 | Horizon | "No change" error | Our error | Better by |
 |---|---|---|---|
 | +1 h | 10.69 | 10.34 | 3.3 % |
@@ -27,11 +38,29 @@ Use **+1 h ▶** to step through the replay and **Health officials' dashboard �
 | +12 h | 26.17 | 22.66 | 13.4 % |
 | +24 h | 24.10 | 23.62 | 2.0 % |
 
-Built and trained on **IBM LinuxONE (IBM z17, s390x)** for the IBM Z Datathon 2026 by Team FAVELA, including a neural
-forecaster on the z17's on-chip AI accelerator (about 20× faster than the CPU, same accuracy).
-This public demo replays real data from the held-out winter test period, which the model never trained on: forecasts and
-alerts were computed with the same code and exported, and routing runs live in your browser.
+These numbers come from the gradient-boosting models trained on **IBM LinuxONE (IBM z17, s390x)** for the IBM Z
+Datathon 2026 (Team FAVELA), including a neural forecaster on the z17's on-chip AI accelerator (~20× faster than CPU,
+same accuracy). The live page uses a **lightweight browser version** of the forecast (recent record + daily cycle +
+CAMS) with the same validated blend weights; it has not been separately back-tested. Full model code and LinuxONE
+notebook: https://github.com/meranjith28/FAVELA-CleanAir-Routes-IBMZ-Datathon-2026
+
+## Data and limitations
+- **Air data:** CAMS model output via Open-Meteo (~40 km grid) — modelled values, not sensor readings. Stations that
+  sit in the same grid cell show nearly identical values, so route differences can be small on some days.
+  For sharper station-level detail, add live CPCB/OpenAQ sensor readings (needs an OpenAQ API key).
+- **Roads:** OpenStreetMap. **Map tiles:** OpenStreetMap.
+- **AI advice** (IBM Granite) appears only in the recorded Dec 2025 demo; live advice is rule-based from the AQI tables.
+- Health guidance is informational, not medical advice.
+
+## Run locally
+```
+python3 -m http.server 8000      # then open http://localhost:8000
+```
+Deploy: GitHub Pages → Settings → Pages → branch `main`, folder `/ (root)`.
+
+## Files
+`index.html` + `live.js` (live app) · `replay.html` + `engine.js` + `forecast.js` (replay) · `officials.html` +
+`officials.js` · `meta.js` (profiles, AQI tables, stations) · `metrics.js` (validation) · `graph.js` (road network) ·
+`genai.js` (recorded Granite outputs) · `leaflet.*`, `chart.umd.js` (libraries)
 
 ![Architecture](architecture.png)
-
-Full source code, model results and the LinuxONE notebook: https://github.com/meranjith28/FAVELA-CleanAir-Routes-IBMZ-Datathon-2026
