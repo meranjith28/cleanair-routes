@@ -10,7 +10,7 @@
 <script src="leaflet.js"></script>
 <script src="chart.umd.js"></script>
 <script src="meta.js"></script><script src="metrics.js"></script><script src="forecast.js"></script>
-<script src="graph.js"></script><script src="live.js"></script>
+<script src="graph.js"></script><script src="config.js"></script><script src="live.js"></script>
 <style>
 :root{
   --bg:#0c1512;--panel:#111d19;--panel2:#16251f;--line:#24372f;--ink:#e8f1ec;--muted:#8fa39a;--dim:#5f736a;
@@ -238,8 +238,9 @@ async function load(force){
   $('refresh').classList.add('spin');$('pilltxt').textContent='Updating';
   FC=await CAL.load(force);$('refresh').classList.remove('spin');
   const p=$('pill');p.className='pill '+(FC.source=='live'?'live':'warn');
-  $('pilltxt').textContent=FC.source=='live'?'Live':FC.source=='cached'?'Saved':'Offline demo';
+  $('pilltxt').textContent=FC.source=='live'?(FC.sensors?'Live · sensors':'Live · model'):FC.source=='cached'?'Saved':'Offline demo';
   p.title=FC.error?('Could not reach the air-quality service: '+FC.error):'Fetched '+new Date(FC.fetched).toLocaleTimeString();
+  if(FC.openaqError)toast('Sensor feed unavailable ('+FC.openaqError+') — using the CAMS model instead',5000);
   if(FC.error)toast(FC.source=='cached'?'Offline — showing your last saved record':'Offline — showing the bundled Dec 2025 replay',4000);
   $('asof').textContent=(FC.source=='replay'?'replay · ':'')+FC.labels[0]+' IST';
   renderHero();renderStations();renderLog();renderValidation();leaveTxt();renderFoot();CAL.warm();
@@ -314,7 +315,7 @@ function renderValidation(){
 function renderFoot(){
   $('foot').innerHTML=`<b style="color:var(--muted)">How this works.</b> ${FC.source=='replay'
     ?'The live air-quality service could not be reached, so this shows the original held-out replay from 20 Dec 2025.'
-    :`Hourly PM2.5 for the last 72 h at each station comes from Open-Meteo's air-quality API (Copernicus CAMS model, ~40 km grid; modelled, not sensor readings). The 48 h forecast blends each station's recent level and its own daily cycle with the CAMS forecast, using the horizon weights and worst-case calibration validated on IBM LinuxONE. Routing runs in your browser on 120,000+ OpenStreetMap junctions.`}
+    :`${FC.sensors?`Hourly PM2.5 for the last 72 h comes from <b>${FC.sensors} real monitoring sensors</b> (CPCB/TNPCB via OpenAQ); the CAMS model (Open-Meteo, ~40 km grid) only supplies the shape of the forecast, rescaled to each sensor's level.`:`Hourly PM2.5 for the last 72 h comes from Open-Meteo's air-quality API (Copernicus CAMS model, ~40 km grid; modelled, not sensor readings — add an OpenAQ key in config.js for real sensors).`} The 48 h forecast blends each station's recent level and its own daily cycle with the CAMS forecast, using the horizon weights and worst-case calibration validated on IBM LinuxONE. Routing runs in your browser on 120,000+ OpenStreetMap junctions.`}
     <br><a href="index.html">Original replay demo</a> · <a href="officials.html">Officials' dashboard</a> · <a href="#" id="csv">Download forecast CSV</a>`;
   $('csv').onclick=e=>{e.preventDefault();const b=new Blob([CAL.csv()],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`chennai-pm25-forecast-${FC.now.replace(/[:T]/g,'-')}.csv`;a.click()};
 }

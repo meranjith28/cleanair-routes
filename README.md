@@ -10,10 +10,12 @@ cycling routes that minimise the PM2.5 you breathe in — with advice for asthma
 ## What's new: real-time version
 The first version replayed a fixed test period (20 Dec 2025). The app now runs on **live data**:
 
-1. **Record.** On every visit it fetches the **last 72 hours** of hourly PM2.5 for the 9 Chennai stations
-   (Open-Meteo Air Quality API, Copernicus CAMS — free, no key). A fresh fetch happens every new hour.
+1. **Record.** On every visit it fetches the **last 72 hours** of hourly PM2.5. With a free OpenAQ key in `config.js`
+   this comes from **real CPCB/TNPCB monitoring sensors** in Chennai (OpenAQ v3). Without a key, or if OpenAQ is
+   unreachable, it uses Open-Meteo's CAMS air-quality model for 9 station locations (free, no key). A fresh fetch
+   happens every new hour. The status pill shows **Live · sensors** or **Live · model**.
 2. **Forecast.** From that record it builds a **48-hour forecast** per station: the latest level, shaped by that
-   station's own daily cycle, blended with the CAMS model forecast using the **horizon weights and p90 calibration
+   station's own daily cycle, blended with the CAMS model forecast (rescaled to each sensor's level over the last 24 h when sensors are used) using the **horizon weights and p90 calibration
    validated on IBM LinuxONE** (`metrics.js`). A worst-likely (p90) band is used for sensitive travellers.
 3. **Routing.** Pollution is estimated on every road (inverse-distance weighting between stations, road-class uplift),
    then Dijkstra finds the **fastest, balanced and cleanest** routes by inhaled dose, plus the **best time to leave**
@@ -45,9 +47,10 @@ CAMS) with the same validated blend weights; it has not been separately back-tes
 notebook: https://github.com/meranjith28/FAVELA-CleanAir-Routes-IBMZ-Datathon-2026
 
 ## Data and limitations
-- **Air data:** CAMS model output via Open-Meteo (~40 km grid) — modelled values, not sensor readings. Stations that
-  sit in the same grid cell show nearly identical values, so route differences can be small on some days.
-  For sharper station-level detail, add live CPCB/OpenAQ sensor readings (needs an OpenAQ API key).
+- **Air data:** with an OpenAQ key, real sensor readings (sensors can report with a delay of a few hours; a station with
+  no data in the last 12 h falls back to the model). Without a key: CAMS model output via Open-Meteo (~40 km grid) —
+  modelled, so nearby stations show almost identical values.
+- **API key:** `config.js` is public on GitHub Pages, so use a free OpenAQ key you can rotate.
 - **Roads:** OpenStreetMap. **Map tiles:** OpenStreetMap.
 - **AI advice** (IBM Granite) appears only in the recorded Dec 2025 demo; live advice is rule-based from the AQI tables.
 - Health guidance is informational, not medical advice.
@@ -59,7 +62,7 @@ python3 -m http.server 8000      # then open http://localhost:8000
 Deploy: GitHub Pages → Settings → Pages → branch `main`, folder `/ (root)`.
 
 ## Files
-`index.html` + `live.js` (live app) · `replay.html` + `engine.js` + `forecast.js` (replay) · `officials.html` +
+`index.html` + `live.js` + `config.js` (live app) · `replay.html` + `engine.js` + `forecast.js` (replay) · `officials.html` +
 `officials.js` · `meta.js` (profiles, AQI tables, stations) · `metrics.js` (validation) · `graph.js` (road network) ·
 `genai.js` (recorded Granite outputs) · `leaflet.*`, `chart.umd.js` (libraries)
 

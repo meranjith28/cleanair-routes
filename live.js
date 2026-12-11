@@ -8,9 +8,11 @@
 (function () {
   const M = window.CA_META, MET = window.CA_METRICS || {};
   const API = 'https://air-quality-api.open-meteo.com/v1/air-quality';
-  const PAST_H = 72, AHEAD_H = 48, CACHE = 'cleanair_live_v1', LOG = 'cleanair_live_log_v1';
+  const PAST_H = 72, AHEAD_H = 48, CACHE = 'cleanair_live_v2', LOG = 'cleanair_live_log_v1';
   const STATIONS = Object.fromEntries(Object.entries(M.stations).filter(([k]) => k !== 'US Diplomatic Post: Chennai' && k !== 'Chennai'));
   // the two above duplicate nearby points in a grid model; keep the 9 distinct monitoring sites
+  const COORD = { ...STATIONS };               // name -> [lat, lon]; real sensor sites are added when OpenAQ answers
+  const OAQ = 'https://api.openaq.org/v3';
 
   // ---------------------------------------------------------------- horizon weights + p90 scale from validation
   const hz = Object.keys(MET.horizons || {}).map(Number).sort((a, b) => a - b);
@@ -38,11 +40,11 @@
   const addH = (iso, h) => { const d = new Date(new Date(iso + ':00Z').getTime() + h * 3600e3); return d.toISOString().slice(0, 16); };
 
   // ---------------------------------------------------------------- fetch the recent record
-  async function fetchRecord() {
-    const names = Object.keys(STATIONS);
+  async function fetchRecord(coords) {
+    const names = Object.keys(coords);
     const q = new URLSearchParams({
-      latitude: names.map(n => STATIONS[n][0].toFixed(4)).join(','),
-      longitude: names.map(n => STATIONS[n][1].toFixed(4)).join(','),
+      latitude: names.map(n => coords[n][0].toFixed(4)).join(','),
+      longitude: names.map(n => coords[n][1].toFixed(4)).join(','),
       hourly: 'pm2_5', past_days: '3', forecast_days: '3', timezone: 'Asia/Kolkata', domains: 'cams_global'
     });
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
@@ -54,6 +56,46 @@
     names.forEach((n, i) => { const h = js[i] && js[i].hourly; if (h && h.time) out[n] = { t: h.time, v: h.pm2_5 }; });
     if (!Object.keys(out).length) throw new Error('no data returned');
     return out;
+  }
+
+  // ---------------------------------------------------------------- real sensor readings (OpenAQ v3, needs a free key in config.js)
+  async function oaq(path, key) {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+    const res = await fetch(OAQ + path, { headers: { 'X-API-Key': key }, signal: ctl.signal }).finally(() => clearTimeout(to));
+    if (!res.ok) throw new Error('OpenAQ answered ' + res.status);
+    return res.json();
+  }
+  const istHour = it => {                       // period start of an hourly value -> "YYYY-MM-DDTHH:00" in IST
+    const p = it.period && it.period.datetimeFrom; if (!p) return null;
+    if (p.local && /\+05:30$/.test(p.local)) return p.local.slice(0, 13) + ':00';
+    if (p.utc) { const d = new Date(new Date(p.utc).getTime() + 5.5 * 3600e3); return d.toISOString().slice(0, 13) + ':00'; }
+    return null;
+  };
+  async function fetchOpenAQ(nowIso, key) {
+    const [s, w, n, e] = M.area.bbox;
+    const locs = await oaq(`/locations?bbox=${w},${s},${e},${n}&limit=200`, key);
+    const sites = [];
+    for (const L of locs.results || []) {
+      const sen = (L.sensors || []).find(x => x.parameter && /^pm25$/i.test(x.parameter.name || ''));
+      const c = L.coordinates; if (!sen || !c || c.latitude == null) continue;
+      sites.push({ id: L.id, sensor: sen.id, name: (L.name || ('Station ' + L.id)).replace(/\s*-\s*(CPCB|TNPCB|IMD).*$/i, '').trim(), coords: [c.latitude, c.longitude] });
+    }
+    const from = new Date(Date.now() - (PAST_H + 6) * 3600e3).toISOString(), to = new Date().toISOString();
+    const got = await Promise.allSettled(sites.slice(0, 15).map(x =>
+      oaq(`/sensors/${x.sensor}/hours?datetime_from=${from}&datetime_to=${to}&limit=200`, key).then(r => ({ x, r }))));
+    const obs = {}, coords = {};
+    for (const g of got) {
+      if (g.status !== 'fulfilled') continue;
+      const { x, r } = g.value, t = [], v = [];
+      for (const it of r.results || []) {
+        const h = istHour(it), val = it.value;
+        if (h && typeof val === 'number' && val >= 0 && val < 1500) { t.push(h); v.push(val); }
+      }
+      if (v.length < 12) continue;                              // too little data to trust
+      let name = x.name; if (obs[name]) name += ' #' + x.id;
+      obs[name] = { t, v }; coords[name] = x.coords;
+    }
+    return { obs, coords };
   }
 
   // ---------------------------------------------------------------- forecast from the record
@@ -69,7 +111,7 @@
     return v;
   }
   const r1 = x => Math.round(x * 10) / 10, r2 = x => Math.round(x * 100) / 100;
-  function build(raw, nowIso, source) {
+  function build(raw, nowIso, source, obs) {
     const stations = {}, times = [], labels = [];
     for (let h = 0; h <= AHEAD_H; h++) { const t = addH(nowIso, h); times.push(t); labels.push(label(t)); }
     const histTimes = []; for (let h = -PAST_H; h <= 0; h++) histTimes.push(addH(nowIso, h));
@@ -79,27 +121,42 @@
       const all = fill(r.v);
       const hist = histTimes.map(t => idx.has(t) ? all[idx.get(t)] : NaN);
       const model = times.map(t => idx.has(t) ? all[idx.get(t)] : NaN);
-      const hf = fill(hist), mf = fill(model);
+      let hf = fill(hist), mf = fill(model), src = 'cams', level, obsHH = 0;
+      const o = obs && obs[name];
+      if (o) {                                                   // real sensor record for this station
+        const om = new Map(o.t.map((t, i) => [t, o.v[i]]));
+        const ho = histTimes.map(t => om.has(t) ? om.get(t) : NaN);
+        const ok = ho.map((v, i) => isNaN(v) ? -1 : i).filter(i => i >= 0);
+        if (ok.length >= 12 && ho.length - 1 - ok[ok.length - 1] <= 12) {
+          const last = ok[ok.length - 1], tail = ok.slice(-3).map(i => ho[i]);
+          level = tail.reduce((a, b) => a + b, 0) / tail.length; obsHH = +histTimes[last].slice(11, 13);
+          // CAMS is a coarse model: rescale its forecast to this sensor's level over the last 24 h
+          let so = 0, sm = 0; for (let k = Math.max(0, hf.length - 24); k < hf.length; k++) if (!isNaN(ho[k]) && !isNaN(hist[k])) { so += ho[k]; sm += hist[k]; }
+          const sc = sm > 0 ? Math.min(3, Math.max(0.3, so / sm)) : 1;
+          mf = mf.map(x => x * sc); hf = fill(ho); src = 'openaq';
+        }
+      }
       // the station's own daily cycle from its record: mean by hour-of-day / overall mean
       const byH = Array(24).fill(0), cnt = Array(24).fill(0); let tot = 0;
       hf.forEach((v, k) => { const hh = +histTimes[k].slice(11, 13); byH[hh] += v; cnt[hh]++; tot += v; });
       const mean = tot / hf.length || 1, cyc = byH.map((s, k) => cnt[k] ? (s / cnt[k]) / mean : 1);
-      const level = (hf[hf.length - 1] * 2 + hf[hf.length - 2] + hf[hf.length - 3]) / 4; // smoothed latest
       const nowHH = +nowIso.slice(11, 13);
+      if (src === 'cams') { level = (hf[hf.length - 1] * 2 + hf[hf.length - 2] + hf[hf.length - 3]) / 4; obsHH = nowHH; } // smoothed latest
       // recent-record volatility -> extra p90 spread
       let dv = 0; for (let k = 1; k < hf.length; k++) dv += Math.abs(hf[k] - hf[k - 1]); dv /= Math.max(1, hf.length - 1);
       const median = [], p90 = [];
       for (let h = 0; h <= AHEAD_H; h++) {
-        const persist = level * cyc[(nowHH + h) % 24] / (cyc[nowHH] || 1);
+        const persist = level * cyc[(nowHH + h) % 24] / (cyc[obsHH] || 1);
         const w = h === 0 ? 0 : wModel(h);
         const m = Math.max(0, (1 - w) * persist + w * mf[h]);
         median.push(r1(m));
         p90.push(r1(h === 0 ? m : m * p90Scale(h) + dv * Math.sqrt(Math.min(h, 12)) * 0.5));
       }
-      median[0] = r1(hf[hf.length - 1]); p90[0] = median[0];
-      stations[name] = { median, p90, history: hf.map(r1), coords: STATIONS[name], now_cat: aqiCategory(median[0])[0] };
+      median[0] = r1(src === 'openaq' ? level * cyc[nowHH] / (cyc[obsHH] || 1) : hf[hf.length - 1]); p90[0] = median[0];
+      stations[name] = { median, p90, history: hf.map(r1), coords: COORD[name], src, now_cat: aqiCategory(median[0])[0] };
     }
-    return { now: nowIso, times, labels, histTimes, stations, source, fetched: new Date().toISOString() };
+    const sensors = Object.values(stations).filter(v => v.src === 'openaq').length;
+    return { now: nowIso, times, labels, histTimes, stations, source, sensors, fetched: new Date().toISOString() };
   }
 
   // fallback: the bundled replay snapshot, re-labelled honestly
@@ -118,7 +175,14 @@
     let cached = null; try { cached = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch (e) {}
     if (!force && cached && cached.now === nowIso && cached.source === 'live') { FC = cached; return FC; }
     try {
-      FC = build(await fetchRecord(), nowIso, 'live');
+      let obs = null, set = STATIONS, oerr = null;
+      const key = (window.CA_CONFIG || {}).openaqKey;
+      if (key) {
+        try { const o = await fetchOpenAQ(nowIso, key); if (Object.keys(o.coords).length >= 3) { obs = o.obs; set = o.coords; Object.assign(COORD, o.coords); } else oerr = 'OpenAQ returned fewer than 3 usable PM2.5 sensors'; }
+        catch (e) { oerr = String(e.message || e); }
+      }
+      FC = build(await fetchRecord(set), nowIso, 'live', obs);
+      if (oerr) FC.openaqError = oerr;
       if (!Object.keys(FC.stations).length) throw new Error('record does not cover the current hour');
       try {
         localStorage.setItem(CACHE, JSON.stringify(FC));
@@ -160,7 +224,7 @@
     }
     const S = stNames.length, W = new Float32Array(G.m * S); // IDW power = value chosen by leave-one-station-out (meta.js)
     for (let s = 0; s < S; s++) {
-      const [sl, so] = M.stations[stNames[s]] || STATIONS[stNames[s]];
+      const [sl, so] = COORD[stNames[s]];
       for (let e = 0; e < G.m; e++) W[e * S + s] = 1 / Math.pow(Math.max(hav(G.midLa[e], G.midLo[e], sl, so), 0.05), M.power);
     }
     G.st = stNames; G.S = S; G.W = W; Gst = key;
@@ -211,7 +275,7 @@
     const t0 = performance.now();
     const [s, w, n, e] = M.area.bbox, inside = p => p[0] >= s && p[0] <= n && p[1] >= w && p[1] <= e;
     if (!inside(from) || !inside(to)) return { error: 'Please pick both points inside the highlighted Chennai area.' };
-    const names = Object.keys(FC.stations); graph(names);
+    const names = Object.keys(FC.stations); names.forEach(k => { COORD[k] = FC.stations[k].coords; }); graph(names);
     const key = SENS.includes(profile) ? 'p90' : 'median';
     const vals = h => Object.fromEntries(names.map(k => [k, FC.stations[k][key][h]]));
     setPollution(vals(hour), mode);
