@@ -50,7 +50,9 @@ notebook: https://github.com/meranjith28/FAVELA-CleanAir-Routes-IBMZ-Datathon-20
 - **Air data:** with an OpenAQ key, real sensor readings (sensors can report with a delay of a few hours; a station with
   no data in the last 12 h falls back to the model). Without a key: CAMS model output via Open-Meteo (~40 km grid) —
   modelled, so nearby stations show almost identical values.
-- **API key:** `config.js` is public on GitHub Pages, so use a free OpenAQ key you can rotate.
+- **API key:** browsers block direct calls to OpenAQ, so the app talks to a small free Cloudflare Worker
+  (`worker/openaq-proxy.js`) that holds the key as a secret and adds CORS headers. Put the Worker URL in `config.js`
+  (`openaqProxy`). Never put the key itself in a file on GitHub Pages — it would be public.
 - **Roads:** OpenStreetMap. **Map tiles:** OpenStreetMap.
 - **AI advice** (IBM Granite) appears only in the recorded Dec 2025 demo; live advice is rule-based from the AQI tables.
 - Health guidance is informational, not medical advice.
@@ -62,7 +64,7 @@ python3 -m http.server 8000      # then open http://localhost:8000
 Deploy: GitHub Pages → Settings → Pages → branch `main`, folder `/ (root)`.
 
 ## Files
-`index.html` + `live.js` + `config.js` (live app) · `replay.html` + `engine.js` + `forecast.js` (replay) · `officials.html` +
+`index.html` + `live.js` + `config.js` (live app) · `worker/openaq-proxy.js` (key-hiding proxy) · `replay.html` + `engine.js` + `forecast.js` (replay) · `officials.html` +
 `officials.js` · `meta.js` (profiles, AQI tables, stations) · `metrics.js` (validation) · `graph.js` (road network) ·
 `genai.js` (recorded Granite outputs) · `leaflet.*`, `chart.umd.js` (libraries)
 

@@ -61,7 +61,8 @@
   // ---------------------------------------------------------------- real sensor readings (OpenAQ v3, needs a free key in config.js)
   async function oaq(path, key) {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
-    const res = await fetch(OAQ + path, { headers: { 'X-API-Key': key }, signal: ctl.signal }).finally(() => clearTimeout(to));
+    const px = (window.CA_CONFIG || {}).openaqProxy;           // proxy (Cloudflare Worker) holds the key and adds CORS headers
+    const res = await fetch((px ? px.replace(/\/+$/, '') + '/v3' : OAQ) + path, { headers: px ? {} : { 'X-API-Key': key }, signal: ctl.signal }).finally(() => clearTimeout(to));
     if (!res.ok) throw new Error('OpenAQ answered ' + res.status);
     return res.json();
   }
@@ -176,8 +177,8 @@
     if (!force && cached && cached.now === nowIso && cached.source === 'live') { FC = cached; return FC; }
     try {
       let obs = null, set = STATIONS, oerr = null;
-      const key = (window.CA_CONFIG || {}).openaqKey;
-      if (key) {
+      const key = (window.CA_CONFIG || {}).openaqKey, proxy = (window.CA_CONFIG || {}).openaqProxy;
+      if (key || proxy) {
         try { const o = await fetchOpenAQ(nowIso, key); if (Object.keys(o.coords).length >= 3) { obs = o.obs; set = o.coords; Object.assign(COORD, o.coords); } else oerr = 'OpenAQ returned fewer than 3 usable PM2.5 sensors'; }
         catch (e) { oerr = String(e.message || e); }
       }
